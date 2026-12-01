@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>看谱台</title>
+  <meta name="description" content="Guitar Ahead · 看谱台：边弹边看的吉他六线谱阅读器，提前预告后面几小节的和弦。">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="title-row">
+        <button id="open-library" type="button" class="library-btn" aria-haspopup="dialog" aria-controls="library">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span>曲库</span><span id="library-count" class="count mono">0</span>
+        </button>
+        <div class="title-text">
+          <h1><span id="song-title">看谱台</span><span id="song-badge" class="badge" hidden></span></h1>
+          <p id="song-sub" class="subtitle"></p>
+        </div>
+      </div>
+      <div class="header-right">
+        <div id="meta-chips" class="meta-chips mono"></div>
+      </div>
+    </header>
+
+    <section class="panel" aria-labelledby="preview-title">
+      <div class="panel-head">
+        <h2 id="preview-title">和弦预告</h2>
+        <span id="preview-count" class="muted mono"></span>
+      </div>
+      <div id="preview" class="preview-cards"></div>
+    </section>
+
+    <section class="panel score-panel" aria-labelledby="score-title">
+      <div class="panel-head">
+        <div class="score-title">
+          <h2 id="score-title">六线谱</h2>
+          <span id="score-section" class="muted"></span>
+        </div>
+        <div class="status-pill mono" role="status">
+          <span id="status-dot" class="status-dot"></span>
+          <span id="status-text">就绪</span>
+        </div>
+      </div>
+      <div id="score" class="score-cards"></div>
+      <div id="empty" class="empty" hidden>
+        <p class="empty-title">把六线谱 .md 文件拖到这里</p>
+        <p id="empty-msg">或者点左上角「曲库」导入。</p>
+      </div>
+      <div class="legend">
+        <span>点拍格从那里开始 · 同一列的音一起拨 · 指型图按这段实际按的品画</span>
+        <span class="mono">h 击弦　/ 滑音　~ 延音　* 泛音　<i>斜体</i> 推断和弦</span>
+      </div>
+    </section>
+
+    <section class="panel transport" aria-label="跟拍控制">
+      <div class="transport-row">
+        <div class="btn-group">
+          <button id="prev" type="button" class="square" aria-label="上一小节">←</button>
+          <button id="play" type="button" class="primary">
+            <span id="play-icon" aria-hidden="true">▶</span><span id="play-label">开始跟拍</span>
+          </button>
+          <button id="next" type="button" class="square" aria-label="下一小节">→</button>
+          <span class="divider" aria-hidden="true"></span>
+          <button id="sound" type="button" class="toggle" aria-pressed="true">谱子声音</button>
+          <button id="metronome" type="button" class="toggle" aria-pressed="false">节拍器</button>
+          <button id="countin" type="button" class="toggle" aria-pressed="true">预备拍</button>
+          <button id="loop" type="button" class="toggle" aria-haspopup="dialog">
+            <span aria-hidden="true">↻</span><span id="loop-label">循环</span>
+          </button>
+        </div>
+        <div class="tempo-box">
+          <div id="presets" class="presets"></div>
+          <div class="bpm">
+            <button id="slower" type="button" class="square small" aria-label="慢 5 BPM">−</button>
+            <input id="bpm" class="mono" type="number" min="30" max="240" step="1" value="90" aria-label="速度 BPM">
+            <span class="unit mono">BPM</span>
+            <button id="faster" type="button" class="square small" aria-label="快 5 BPM">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="progress">
+        <div id="timeline" class="timeline" aria-hidden="true"></div>
+        <nav id="sections" class="sections" aria-label="段落"></nav>
+      </div>
+      <p id="feedback" class="feedback" role="status"></p>
+    </section>
+
+    <footer class="footer-note">
+      <span><b class="brand">看谱台</b> <span id="file-name" class="mono"></span></span>
+      <span><kbd>空格</kbd> 跟拍 / 暂停　<kbd>←</kbd> <kbd>→</kbd> 或翻页踏板：切换小节</span>
+    </footer>
+  </div>
+
+  <dialog id="loop-dialog" aria-labelledby="loop-title">
+    <form id="loop-form" method="dialog" novalidate>
+      <header class="dialog-head">
+        <h2 id="loop-title">循环练习</h2>
+        <button type="button" class="square small" data-close aria-label="关闭">×</button>
+      </header>
+      <p class="muted">设置起止小节，两头都包含在循环里。</p>
+      <div class="loop-inputs">
+        <label>起点小节<input id="loop-first" class="mono" type="number" min="1" inputmode="numeric"></label>
+        <label>终点小节<input id="loop-last" class="mono" type="number" min="1" inputmode="numeric"></label>
+      </div>
+      <p id="loop-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" id="loop-section">用当前段落</button>
+        <button type="button" id="loop-clear" hidden>关闭循环</button>
+        <button type="submit" class="primary">开始循环</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="library" class="sheet" aria-labelledby="library-title">
+    <div class="sheet-body">
+      <header class="dialog-head">
+        <h2 id="library-title">曲库</h2>
+        <button type="button" class="square small" data-close aria-label="关闭曲库">×</button>
+      </header>
+      <input id="library-search" class="search" type="search" placeholder="搜歌名、歌手或文件名" aria-label="搜索曲库" autocomplete="off">
+      <div id="library-list" class="lib-list"></div>
+      <footer class="sheet-foot">
+        <p id="library-msg" class="lib-msg" role="status"></p>
+        <button id="import-btn" type="button" class="primary">导入谱子</button>
+        <p class="muted">导入的谱子只存在这个浏览器里，清浏览器数据就没了。要长期保留，把 .md 放进 songs/ 文件夹，写进 songs.json。</p>
+      </footer>
+      <input id="file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
+    </div>
+  </dialog>
+
+  <script src="js/parse.js"></script>
+  <script src="js/synth.js"></script>
+  <script src="js/library.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
