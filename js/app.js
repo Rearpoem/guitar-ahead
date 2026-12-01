@@ -18,7 +18,7 @@ function readJson(key, fallback) {
   }
 }
 
-const settings = Object.assign({ sound: true, metronome: false, countIn: true }, readJson('tabstand.v2', {}));
+const settings = Object.assign({ sound: true, metronome: false, countIn: true, lyrics: true }, readJson('tabstand.v2', {}));
 const saveSettings = () => localStorage.setItem('tabstand.v2', JSON.stringify(settings));
 const LAST_SONG_KEY = 'tabstand.lastSong';
 const TEMPO_KEY = 'tabstand.tempo.v1'; // practice tempo per song, only kept when it differs from the original
@@ -134,6 +134,16 @@ function shapeSvg(shape, segIndex, big) {
 
 /* ------------------------------------------------------------------ rendering */
 
+// A bar's lyric. A line that carries over from the previous bar is dimmed: a ditto mark in the
+// small preview cards, the full line again in the big score cards so it is still there to read.
+function lyricHtml(bar, cls, compact) {
+  if (!song.hasLyrics) return '';
+  const ly = bar.lyric;
+  if (!ly) return `<span class="${cls} none" aria-hidden="true">　</span>`;
+  if (ly.cont) return `<span class="${cls} cont" title="${esc(ly.text)}">${compact ? '〃' : `…${esc(ly.text)}`}</span>`;
+  return `<span class="${cls}">${esc(ly.text)}</span>`;
+}
+
 function previewCard(bi, { current = false, wraps = false } = {}) {
   const bar = song.bars[bi];
   const sec = song.sections[bar.section];
@@ -150,6 +160,7 @@ function previewCard(bi, { current = false, wraps = false } = {}) {
   return `<button type="button" class="pv-card" data-bar="${bi}"${current ? ' aria-current="true"' : ''} aria-label="${esc(label)}">
     <span class="pv-top"><span><b>${pad(bar.num)}</b> 小节</span><span class="pv-flags">${secTag}<span class="pv-flag">${flag}</span></span></span>
     ${chords}
+    ${lyricHtml(bar, 'pv-lyric', true)}
   </button>`;
 }
 
@@ -202,6 +213,7 @@ function scoreCard(bi, role) {
       <div></div><div class="rh-row">${rh}</div>
       <div class="labels">${STRINGS.map((s) => `<span>${s}</span>`).join('')}</div>
       <div class="staff-body"><div class="strings">${beatLines}${strings}</div>${now ? '<span class="playhead"></span>' : ''}</div>
+      ${song.hasLyrics ? `<div></div>${lyricHtml(bar, 'lyric-line', false)}` : ''}
     </div>
   </div>`;
 }
@@ -309,6 +321,9 @@ function renderControls() {
   $('sound').setAttribute('aria-pressed', String(settings.sound));
   $('metronome').setAttribute('aria-pressed', String(settings.metronome));
   $('countin').setAttribute('aria-pressed', String(settings.countIn));
+  $('lyrics').hidden = !song?.hasLyrics;
+  $('lyrics').setAttribute('aria-pressed', String(settings.lyrics));
+  document.body.classList.toggle('hide-lyrics', !settings.lyrics);
   $('loop').classList.toggle('active', Boolean(loop));
   $('loop-label').textContent = loop ? `循环 ${pad(song.bars[loop.first].num)}–${pad(song.bars[loop.last].num)}` : '循环';
   $('bpm').value = bpm;
@@ -726,6 +741,7 @@ function bindUI() {
   toggle('sound', 'sound', () => { if (play.clock && !settings.sound) silence(play.audio.currentTime); });
   toggle('metronome', 'metronome');
   toggle('countin', 'countIn');
+  toggle('lyrics', 'lyrics');
   $('loop').addEventListener('click', () => song && openLoopDialog());
 
   $('presets').addEventListener('click', (e) => {

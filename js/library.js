@@ -26,7 +26,9 @@ function makeEntry(base, song) {
 function entryMeta(entry) {
   const s = entry.song;
   if (!s) return entry.artist || '';
-  return [entry.artist, s.capo != null ? `Capo ${s.capo}` : '', `${s.bpm} BPM`, `${s.bars.length} 小节`].filter(Boolean).join(' · ');
+  return [entry.artist, s.capo != null ? `Capo ${s.capo}` : '', `${s.bpm} BPM`, `${s.bars.length} 小节`, s.hasLyrics ? '带歌词' : '']
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /* ------------------------------------------------------------------ loading */

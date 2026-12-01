@@ -7,6 +7,7 @@ A guitar tab reader made for playing along. Instead of one long page of tab, it 
 - **Chord preview**: the current bar plus the next 4 bars, with where in the bar each chord starts.
 - **Current + next bar**: tab with beat grid, right-hand marks, and a small fretboard diagram per chord segment, drawn from the frets actually played (not from a chord dictionary).
 - **Play along**: synthesized plucked-string playback of the tab, metronome, count-in, tempo presets, and looping a bar range. Notes light up as they sound.
+- **Lyrics**: lyrics written in the tab file show under each bar, in the preview and under the tab; one button hides them.
 - **Song library**: built-in songs from `songs/`, plus songs imported in the browser. Search, switch, delete imports. The last song, per-song practice tempo and settings are remembered.
 - **Hands-free**: `←` `→` / `PageUp` `PageDown` step bars (works with Bluetooth page-turner pedals), `Space` plays or pauses.
 - **No build step, no dependencies**: plain HTML, CSS and JavaScript.
@@ -40,16 +41,18 @@ Or, without touching files: open **曲库** (top left) → **导入谱子**, or 
 
 ## Tab format
 
-Songs are Markdown files with the tab in fenced code blocks, one row per line and **3 characters per beat-grid slot** (48 characters per 4/4 bar in sixteenths). The full spec of what can be imported is in **[docs/tab-format.md](docs/tab-format.md)**; [`songs/练习曲-分解和弦.md`](songs/练习曲-分解和弦.md) is a short template to copy.
+Songs are Markdown files with the tab in fenced code blocks. The full spec of what can be imported is in **[docs/tab-format.md](docs/tab-format.md)**; [`songs/练习曲-分解和弦.md`](songs/练习曲-分解和弦.md) is a short template to copy.
 
 Supported, in short:
 
-- Song info: `# Title`, `80 BPM`, `夹第 2 品` / `Capo 2`, `拍号：4/4`.
-- Sections: `### Name · description (01–08 小节)`.
-- Rows: `m.` (bar numbers) and `e B G D A E` are required; `CH` (chords, inferred when empty) and `RH` (`>` `↓` `↑` `r`) are optional; other rows such as `Beat` are ignored.
-- Notes: frets, `h5` hammer-on, `p0` pull-off, `/7` and `5/7` slides, `12*` harmonics.
+- **Song info**: `# Title`, `80 BPM` / `♩ = 80`, `夹第 2 品` / `Capo 2`, `拍号：4/4`.
+- **Sections**: `### Name · description (01–08 小节)`.
+- **Grid layout** (exact timing): named rows, **3 characters per slot** (48 per 4/4 bar in sixteenths). `m.` and `e B G D A E` are required; `CH` (chords, inferred when empty), `RH` (`>` `↓` `↑` `r`) and `LY` (lyrics) are optional.
+- **Classic layout** (as on tab sites): six `e|-0---|` string lines, with optional `[Bar 1]` labels, a chord line, a strum line and a `| 1 e & a …` count line, all read by column.
+- **Notes**: frets, hammer-ons, pull-offs, slides, harmonics.
+- **Lyrics**: an italic line above a tab block, `*first bar / second bar*`, or an `LY` row.
 
-Not supported yet: the "classic" tab-site layout (`e|-0---|`, 2 characters per slot, `[Bar 1]` labels), alternate tunings, tempo or meter changes within a song.
+Not supported yet: classic tabs outside a code block, alternate tunings, tempo or meter changes within a song.
 
 ## Songs
 
