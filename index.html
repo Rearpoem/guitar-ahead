@@ -22,10 +22,14 @@
       </div>
       <div class="header-right">
         <div id="meta-chips" class="meta-chips mono"></div>
+        <div class="mode-switch" role="group" aria-label="看谱方式">
+          <button id="mode-follow" type="button" aria-pressed="true" title="跟着播放看当前和下一小节">跟练</button>
+          <button id="mode-full" type="button" aria-pressed="false" title="整首谱子铺开，自己翻着看">全谱</button>
+        </div>
       </div>
     </header>
 
-    <section class="panel" aria-labelledby="preview-title">
+    <section class="panel follow-only" aria-labelledby="preview-title">
       <div class="panel-head">
         <h2 id="preview-title">和弦预告</h2>
         <span id="preview-count" class="muted mono"></span>
@@ -33,7 +37,7 @@
       <div id="preview" class="preview-cards"></div>
     </section>
 
-    <section class="panel score-panel" aria-labelledby="score-title">
+    <section class="panel score-panel follow-only" aria-labelledby="score-title">
       <div class="panel-head">
         <div class="score-title">
           <h2 id="score-title">六线谱</h2>
@@ -55,7 +59,7 @@
       </div>
     </section>
 
-    <section class="panel transport" aria-label="跟拍控制">
+    <section class="panel transport follow-only" aria-label="跟拍控制">
       <div class="transport-row">
         <div class="btn-group">
           <button id="prev" type="button" class="square" aria-label="上一小节">←</button>
@@ -89,9 +93,27 @@
       <p id="feedback" class="feedback" role="status"></p>
     </section>
 
+    <section id="full-panel" class="panel full-panel full-only" aria-labelledby="full-title">
+      <div class="full-bar">
+        <div class="full-bar-head">
+          <h2 id="full-title">全谱</h2>
+          <span id="full-count" class="muted mono"></span>
+        </div>
+        <nav id="full-sections" class="full-sections" aria-label="跳到段落"></nav>
+        <button id="full-shapes" type="button" class="toggle" aria-pressed="true">指型图</button>
+        <button id="full-lyrics" type="button" class="toggle" aria-pressed="true" hidden>歌词</button>
+      </div>
+      <div id="full-score" class="full-score"></div>
+      <div class="legend">
+        <span>点小节号从那里跟练 · 鼠标按住谱面可上下拖 · 琥珀框是跟练停下的位置 · 指型图按这段实际按的品画</span>
+        <span class="mono">h 击弦　/ 滑音　~ 延音　* 泛音　<i>斜体</i> 推断和弦</span>
+      </div>
+    </section>
+
     <footer class="footer-note">
       <span><b class="brand">看谱台</b> <span id="file-name" class="mono"></span></span>
-      <span><kbd>空格</kbd> 跟拍 / 暂停　<kbd>←</kbd> <kbd>→</kbd> 或翻页踏板：切换小节</span>
+      <span class="follow-only"><kbd>空格</kbd> 跟拍 / 暂停　<kbd>←</kbd> <kbd>→</kbd> 或翻页踏板：切换小节</span>
+      <span class="full-only"><kbd>←</kbd> <kbd>→</kbd> 或翻页踏板：翻一屏，按整行对齐　<kbd>Home</kbd> 回到开头</span>
     </footer>
   </div>
 

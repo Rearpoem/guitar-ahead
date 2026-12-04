@@ -18,7 +18,7 @@ function readJson(key, fallback) {
   }
 }
 
-const settings = Object.assign({ sound: true, metronome: false, countIn: true, lyrics: true }, readJson('tabstand.v2', {}));
+const settings = Object.assign({ sound: true, metronome: false, countIn: true, lyrics: true, mode: 'follow', shapes: true }, readJson('tabstand.v2', {}));
 const saveSettings = () => localStorage.setItem('tabstand.v2', JSON.stringify(settings));
 const LAST_SONG_KEY = 'tabstand.lastSong';
 const TEMPO_KEY = 'tabstand.tempo.v1'; // practice tempo per song, only kept when it differs from the original
@@ -92,19 +92,22 @@ function futureBars(bi) {
 
 /* ------------------------------------------------------------------ shape diagram (horizontal, e on top like the tab) */
 
-function shapeSvg(shape, segIndex, big) {
+// big: current bar; small: next bar and full score.
+const SHAPE_SIZES = {
+  big: { cw: 22, gap: 11, nutX: 18, top: 8, baseH: 11, dot: 5, open: 3.6, muteY: 3.5 },
+  small: { cw: 15, gap: 8, nutX: 14, top: 6, baseH: 8, dot: 3.4, open: 2.7, muteY: 2.8 },
+};
+
+function shapeSvg(shape, segIndex, size) {
   if (!shape.some((s) => s.main !== null)) return '';
   const fretted = shape.flatMap((s) => (s.main === null ? [] : [s.main, ...s.extra])).filter((f) => f > 0);
   const max = Math.max(0, ...fretted);
   const base = max <= 4 ? 1 : Math.min(...fretted);
   const cols = clamp(max - base + 1, 4, 6);
-  const cw = big ? 22 : 15;
-  const gap = big ? 11 : 8;
-  const nutX = big ? 18 : 14;
-  const top = big ? 8 : 6;
+  const { cw, gap, nutX, top, baseH, dot, open, muteY } = SHAPE_SIZES[size];
   const mx = nutX / 2 - 1; // open / muted markers sit left of the nut
   const W = nutX + cols * cw + 4;
-  const H = top * 2 + 5 * gap + (base > 1 ? (big ? 11 : 8) : 0);
+  const H = top * 2 + 5 * gap + (base > 1 ? baseH : 0);
   const fx = (f) => nutX + (f - base + 0.5) * cw;
   let out = `<svg class="shape" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">`;
   for (let c = 0; c <= cols; c++) {
@@ -118,14 +121,14 @@ function shapeSvg(shape, segIndex, big) {
   shape.forEach((s, i) => {
     const y = top + i * gap;
     if (s.main === null) {
-      out += `<text class="mute" x="${mx}" y="${y + (big ? 3.5 : 2.8)}">×</text>`;
+      out += `<text class="mute" x="${mx}" y="${y + muteY}">×</text>`;
       return;
     }
     [s.main, ...s.extra].forEach((f, k) => {
       const extra = k > 0 ? ' extra' : '';
       const data = `data-seg="${segIndex}" data-s="${i}" data-f="${f}"`;
-      if (f === 0) out += `<circle class="open${extra}" cx="${mx}" cy="${y}" r="${big ? 3.6 : 2.7}" ${data}/>`;
-      else if (f >= base && f < base + cols) out += `<circle class="dot${extra}" cx="${fx(f)}" cy="${y}" r="${big ? 5 : 3.4}" ${data}/>`;
+      if (f === 0) out += `<circle class="open${extra}" cx="${mx}" cy="${y}" r="${open}" ${data}/>`;
+      else if (f >= base && f < base + cols) out += `<circle class="dot${extra}" cx="${fx(f)}" cy="${y}" r="${dot}" ${data}/>`;
     });
   });
   if (base > 1) out += `<text class="base" x="${fx(base)}" y="${H - 1}">${base}</text>`;
@@ -164,14 +167,38 @@ function previewCard(bi, { current = false, wraps = false } = {}) {
   </button>`;
 }
 
+// Shared by the score cards and the full score: where a slot sits across the bar, the right-hand
+// marks, and the six string lines with their notes.
+const slotX = (bar, slot) => `${((slot + 0.5) / bar.slots) * 100}%`;
+
+function rhHtml(bar) {
+  return bar.rh.map((t) => `<span class="rh${t.text.includes('r') ? ' rest' : ''}" style="--x:${slotX(bar, t.slot)}">${esc(t.text)}</span>`).join('');
+}
+
+function stringsHtml(bar) {
+  const rhAt = new Map(bar.rh.map((t) => [t.slot, t.text]));
+  const beatLines = Array.from({ length: bpb() - 1 }, (_, b) => `<span class="beat-line" style="left:${((b + 1) / bpb()) * 100}%"></span>`).join('');
+  const strings = bar.strings
+    .map((toks, si) => {
+      const chips = toks
+        .map((t) => {
+          const f = parseFret(t.text);
+          const cls = !f ? ' tie' : /\D/.test(t.text) ? ' tech' : (rhAt.get(t.slot) || '').includes('>') ? ' accent' : '';
+          return `<span class="chip${cls}" style="--x:${slotX(bar, t.slot)}" data-slot="${t.slot}" data-s="${si}">${esc(t.text)}</span>`;
+        })
+        .join('');
+      return `<div class="string${si >= 3 ? ' thick' : ''}">${chips}</div>`;
+    })
+    .join('');
+  return `<div class="strings">${beatLines}${strings}</div>`;
+}
+
 function scoreCard(bi, role) {
   const bar = song.bars[bi];
   const now = role === 'now';
   const perBeat = bar.slots / bpb();
-  const x = (slot) => `${((slot + 0.5) / bar.slots) * 100}%`;
   const caption = now ? '当前小节' : role === 'wrap' ? '↻ 循环起点' : '下一小节';
   const segs = segmentsOf(bar);
-  const rhAt = new Map(bar.rh.map((t) => [t.slot, t.text]));
 
   const segHtml = segs
     .map((s, i) => {
@@ -179,7 +206,7 @@ function scoreCard(bi, role) {
       const name = s.none ? '无和弦标注' : chordLabel(s.text);
       return `<div class="seg" data-seg="${i}" data-from="${s.from}" data-to="${s.to}"
         style="left:${(s.from / bar.slots) * 100}%;width:${((s.to - s.from) / bar.slots) * 100}%">
-        <span class="seg-chord${cls}">${name}</span>${shapeSvg(shapeOf(bar, s.from, s.to), i, now)}</div>`;
+        <span class="seg-chord${cls}">${name}</span>${shapeSvg(shapeOf(bar, s.from, s.to), i, now ? 'big' : 'small')}</div>`;
     })
     .join('');
 
@@ -189,30 +216,15 @@ function scoreCard(bi, role) {
     beats += `<button type="button" class="beat" data-bar="${bi}" data-slot="${b * perBeat}" aria-label="从第 ${bar.num} 小节第 ${b + 1} 拍开始">${subs.join('')}</button>`;
   }
 
-  const rh = bar.rh.map((t) => `<span class="rh${t.text.includes('r') ? ' rest' : ''}" style="--x:${x(t.slot)}">${esc(t.text)}</span>`).join('');
-  const beatLines = Array.from({ length: bpb() - 1 }, (_, b) => `<span class="beat-line" style="left:${((b + 1) / bpb()) * 100}%"></span>`).join('');
-  const strings = bar.strings
-    .map((toks, si) => {
-      const chips = toks
-        .map((t) => {
-          const f = parseFret(t.text);
-          const cls = !f ? ' tie' : /\D/.test(t.text) ? ' tech' : (rhAt.get(t.slot) || '').includes('>') ? ' accent' : '';
-          return `<span class="chip${cls}" style="--x:${x(t.slot)}" data-slot="${t.slot}" data-s="${si}">${esc(t.text)}</span>`;
-        })
-        .join('');
-      return `<div class="string${si >= 3 ? ' thick' : ''}">${chips}</div>`;
-    })
-    .join('');
-
   return `<div class="bar-card${now ? ' is-now' : ''}" role="group" aria-label="${caption}：第 ${bar.num} 小节">
     <div class="card-head"><span>${caption}</span>
       <button type="button" class="bar-jump" data-bar="${bi}" aria-label="从第 ${bar.num} 小节开头开始">${pad(bar.num)}</button></div>
     <div class="staff">
       <div></div><div class="segs">${segHtml}</div>
       <div></div><div class="beats" style="--beats:${bpb()};--per-beat:${perBeat}">${beats}</div>
-      <div></div><div class="rh-row">${rh}</div>
+      <div></div><div class="rh-row">${rhHtml(bar)}</div>
       <div class="labels">${STRINGS.map((s) => `<span>${s}</span>`).join('')}</div>
-      <div class="staff-body"><div class="strings">${beatLines}${strings}</div>${now ? '<span class="playhead"></span>' : ''}</div>
+      <div class="staff-body">${stringsHtml(bar)}${now ? '<span class="playhead"></span>' : ''}</div>
       ${song.hasLyrics ? `<div></div>${lyricHtml(bar, 'lyric-line', false)}` : ''}
     </div>
   </div>`;
@@ -321,8 +333,13 @@ function renderControls() {
   $('sound').setAttribute('aria-pressed', String(settings.sound));
   $('metronome').setAttribute('aria-pressed', String(settings.metronome));
   $('countin').setAttribute('aria-pressed', String(settings.countIn));
-  $('lyrics').hidden = !song?.hasLyrics;
-  $('lyrics').setAttribute('aria-pressed', String(settings.lyrics));
+  for (const id of ['lyrics', 'full-lyrics']) {
+    $(id).hidden = !song?.hasLyrics;
+    $(id).setAttribute('aria-pressed', String(settings.lyrics));
+  }
+  $('mode-full').disabled = !song;
+  $('full-shapes').setAttribute('aria-pressed', String(settings.shapes));
+  $('full-score').classList.toggle('no-shapes', !settings.shapes);
   document.body.classList.toggle('hide-lyrics', !settings.lyrics);
   $('loop').classList.toggle('active', Boolean(loop));
   $('loop-label').textContent = loop ? `循环 ${pad(song.bars[loop.first].num)}–${pad(song.bars[loop.last].num)}` : '循环';
@@ -364,6 +381,241 @@ function updateTimeline(full) {
       box.style.width = `${((loop.last - loop.first + 1) / n) * 100}%`;
     }
   }
+}
+
+/* ------------------------------------------------------------------ full score
+   Self-practice view: the whole song laid out section by section, rows of bars like a printed tab,
+   scrolled freely. Each chord stretch gets a small fingering diagram; the 指型图 button hides them for a denser page. */
+
+const FULL_BAR_MIN = 260; // px; below this a 16-slot bar gets cramped
+const FULL_GUTTER = 22; // px left of each row for the string names
+const full = { dirty: true, perRow: 0, spyRaf: 0, spySec: -1, drag: null };
+
+const isFull = () => settings.mode === 'full' && Boolean(song);
+const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
+// A line carried on from an earlier bar gets an extender line, as lyrics do in printed music.
+// Bars without words add nothing, so rows with no lyrics stay compact.
+function fullLyric(bar) {
+  const ly = bar.lyric;
+  if (!ly) return '';
+  if (ly.cont) return `<span class="fb-lyric cont" title="${esc(ly.text)}" aria-hidden="true"></span>`;
+  return `<span class="fb-lyric">${esc(ly.text)}</span>`;
+}
+
+function fullBar(bi) {
+  const bar = song.bars[bi];
+  // Like the score cards: one stretch per chord, with the shape actually fretted there (also before the first chord).
+  const segs = segmentsOf(bar)
+    .map((s, i) => {
+      const name = s.none ? '' : chordLabel(s.text);
+      const cls = s.none ? '' : `${s.held ? ' held' : ''}${s.inferred ? ' inferred' : ''}`;
+      return `<div class="fb-seg" style="left:${(s.from / bar.slots) * 100}%;width:${((s.to - s.from) / bar.slots) * 100}%">
+        <span class="fb-ch${cls}"${s.none ? '' : ` title="${esc(s.text)}"`}>${name}</span>${shapeSvg(shapeOf(bar, s.from, s.to), i, 'small')}</div>`;
+    })
+    .join('');
+  return `<div class="fb" data-bi="${bi}">
+    <div class="fb-head"><button type="button" class="fb-num mono" data-follow="${bi}" aria-label="从第 ${bar.num} 小节开始跟练">${pad(bar.num)}</button></div>
+    <div class="fb-segs">${segs}</div>
+    <div class="fb-rh">${rhHtml(bar)}</div>
+    <div class="fb-staff"><span class="fb-labels" aria-hidden="true">${STRINGS.map((s) => `<span>${s}</span>`).join('')}</span>${stringsHtml(bar)}</div>
+    ${song.hasLyrics ? fullLyric(bar) : ''}
+  </div>`;
+}
+
+function renderFull() {
+  full.dirty = false;
+  full.perRow = 0;
+  full.spySec = -1;
+  if (!song) {
+    $('full-score').innerHTML = '';
+    $('full-sections').innerHTML = '';
+    return;
+  }
+  $('full-count').textContent = `${song.bars.length} 小节 · ${song.sections.length} 段`;
+  $('full-sections').innerHTML = song.sections
+    .map((sec) => {
+      const range = `${pad(song.bars[sec.bars[0]].num)}–${pad(song.bars[sec.bars[sec.bars.length - 1]].num)}`;
+      return `<button type="button" class="sec-pill" data-sec="${sec.index}" title="${esc(sec.name)} · ${range}">${esc(sec.short)}</button>`;
+    })
+    .join('');
+  $('full-score').classList.toggle('no-rh', !song.bars.some((b) => b.rh.length));
+  $('full-score').innerHTML = song.sections
+    .map((sec) => {
+      const first = song.bars[sec.bars[0]].num;
+      const last = song.bars[sec.bars[sec.bars.length - 1]].num;
+      return `<section class="fs" id="fs-${sec.index}" data-sec="${sec.index}" aria-labelledby="fs-h-${sec.index}">
+        <header class="fs-head">
+          <h3 id="fs-h-${sec.index}"><span class="fs-mark">${esc(sec.short)}</span>${sec.long ? `<span class="fs-long">${esc(sec.long)}</span>` : ''}</h3>
+          <span class="fs-range mono">${pad(first)}–${pad(last)}</span>
+        </header>
+        <div class="fs-bars">${sec.bars.map(fullBar).join('')}</div>
+      </section>`;
+    })
+    .join('');
+  layoutFull();
+  markHere();
+  spyFull();
+}
+
+// Bars per row follow the width; string names show at the start of each row only.
+function layoutFull() {
+  const box = $('full-score');
+  if (!box.clientWidth) return; // hidden
+  const perRow = clamp(Math.floor((box.clientWidth - FULL_GUTTER) / FULL_BAR_MIN), 1, 6);
+  if (perRow === full.perRow) return;
+  full.perRow = perRow;
+  box.style.setProperty('--per-row', perRow);
+  for (const row of box.querySelectorAll('.fs-bars')) {
+    [...row.children].forEach((el, i) => el.classList.toggle('row-start', i % perRow === 0));
+  }
+}
+
+// The bar where follow mode stands, so it's easy to find again. Not marked before anything was played or picked.
+function markHere() {
+  $('full-score').querySelector('.is-here')?.classList.remove('is-here');
+  if (view.bar >= 0 && pos > 0) $('full-score').querySelector(`.fb[data-bi="${view.bar}"]`)?.classList.add('is-here');
+}
+
+const fullOffset = () => $('full-panel').querySelector('.full-bar').offsetHeight + 10;
+
+function scrollToTop(el, behavior = smooth()) {
+  window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - fullOffset(), behavior });
+}
+
+// Highlight the section being read in the sticky bar.
+function spyFull() {
+  full.spyRaf = 0;
+  if (!isFull()) return;
+  const line = $('full-panel').querySelector('.full-bar').getBoundingClientRect().bottom + 40;
+  // At the very bottom the last sections can't reach the top: count those that are on screen.
+  const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+  let cur = 0;
+  for (const el of $('full-score').children) {
+    if (el.getBoundingClientRect().top > (atEnd ? innerHeight - 120 : line)) break;
+    cur = Number(el.dataset.sec);
+  }
+  if (cur === full.spySec) return;
+  full.spySec = cur;
+  const strip = $('full-sections');
+  for (const pill of strip.children) {
+    if (Number(pill.dataset.sec) !== cur) {
+      pill.removeAttribute('aria-current');
+      continue;
+    }
+    pill.setAttribute('aria-current', 'true');
+    // Keep the pill in view when the strip scrolls sideways (narrow screens).
+    if (pill.offsetLeft < strip.scrollLeft) strip.scrollLeft = pill.offsetLeft - 8;
+    else if (pill.offsetLeft + pill.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = pill.offsetLeft + pill.offsetWidth - strip.clientWidth + 8;
+  }
+}
+
+// One entry per row of bars. A section's first row starts at the section heading.
+function fullRows() {
+  return [...$('full-score').querySelectorAll('.fb.row-start')].map((bar) => {
+    const r = bar.getBoundingClientRect();
+    const top = bar === bar.parentElement.firstElementChild ? bar.closest('.fs').getBoundingClientRect().top : r.top;
+    return { top: top + scrollY, bottom: r.bottom + scrollY };
+  });
+}
+
+// Pedal / arrow page turn: forward puts the first row not fully seen at the top; back shows what
+// came before the first row on screen. Rows are never cut at the top. Instant, like turning a page.
+function turnPage(dir) {
+  const off = fullOffset();
+  const page = innerHeight - off;
+  const rows = fullRows();
+  let target;
+  if (dir > 0) {
+    const next = rows.find((r) => r.bottom > scrollY + innerHeight + 1);
+    if (!next) target = document.documentElement.scrollHeight;
+    else target = next.top - off > scrollY + 1 ? next.top - off : scrollY + page * 0.9; // a row taller than the screen
+  } else {
+    const firstTop = rows.find((r) => r.top >= scrollY + off - 1)?.top ?? scrollY + off;
+    const back = rows.find((r) => r.top - off >= firstTop - innerHeight);
+    target = back && back.top - off < scrollY - 1 ? back.top - off : scrollY - page * 0.9;
+    if (target < rows[0].top - off) target = 0;
+  }
+  window.scrollTo({ top: Math.max(0, target), behavior: 'auto' });
+}
+
+function applyMode({ scroll = false } = {}) {
+  const on = isFull();
+  document.body.classList.toggle('mode-full', on);
+  $('mode-follow').setAttribute('aria-pressed', String(!on));
+  $('mode-full').setAttribute('aria-pressed', String(on));
+  if (!on) return;
+  if (full.dirty) renderFull();
+  else {
+    layoutFull();
+    markHere();
+  }
+  if (!scroll) return;
+  const here = $('full-score').querySelector('.is-here');
+  if (here && view.bar > 0) scrollToTop(here.closest('.fs-bars').firstElementChild === here ? here.closest('.fs') : here, 'auto');
+  else window.scrollTo(0, 0);
+  spyFull();
+}
+
+function setMode(mode) {
+  if (mode === settings.mode) return;
+  if (mode === 'full' && play.clock) {
+    stopClock();
+    renderControls();
+    renderPosition();
+  }
+  settings.mode = mode;
+  saveSettings();
+  if (mode === 'full') applyMode({ scroll: true });
+  else {
+    applyMode();
+    window.scrollTo(0, 0);
+  }
+}
+
+function bindFullUI() {
+  $('mode-follow').addEventListener('click', () => setMode('follow'));
+  $('mode-full').addEventListener('click', () => song && setMode('full'));
+  $('full-sections').addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-sec]');
+    if (pill) scrollToTop($(`fs-${pill.dataset.sec}`));
+  });
+  $('full-score').addEventListener('click', (e) => {
+    const num = e.target.closest('[data-follow]');
+    if (!num) return;
+    setMode('follow');
+    seek(Number(num.dataset.follow));
+  });
+  window.addEventListener('scroll', () => {
+    if (isFull() && !full.spyRaf) full.spyRaf = requestAnimationFrame(spyFull);
+  }, { passive: true });
+  new ResizeObserver(() => isFull() && layoutFull()).observe($('full-score'));
+
+  // Hold the mouse button on the score and drag to scroll, like a hand tool. Touch scrolls natively.
+  const box = $('full-score');
+  box.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button')) return;
+    full.drag = { id: e.pointerId, y: e.clientY, top: scrollY, moved: false };
+  });
+  box.addEventListener('pointermove', (e) => {
+    const d = full.drag;
+    if (!d || e.pointerId !== d.id) return;
+    const dy = e.clientY - d.y;
+    if (!d.moved) {
+      if (Math.abs(dy) < 4) return;
+      d.moved = true;
+      box.setPointerCapture(d.id);
+      document.body.classList.add('panning');
+    }
+    window.scrollTo(0, d.top - dy);
+  });
+  const endDrag = () => {
+    if (!full.drag) return;
+    full.drag = null;
+    document.body.classList.remove('panning');
+  };
+  box.addEventListener('pointerup', endDrag);
+  box.addEventListener('pointercancel', endDrag);
 }
 
 function notify(message) {
@@ -686,6 +938,11 @@ function showSong(entry) {
   renderBar();
   renderControls();
   renderPosition();
+  full.dirty = true;
+  if (isFull()) {
+    applyMode();
+    window.scrollTo(0, 0);
+  }
   if (bpm !== song.bpm) notify(`用的是上次练习的速度 ${bpm} BPM，点「原速 ${song.bpm}」可以恢复。`);
 }
 
@@ -709,6 +966,8 @@ function clearSong(message) {
   $('status-text').textContent = '就绪';
   $('empty').hidden = false;
   $('empty-msg').textContent = message || '点左上角「曲库」导入 .md 谱子，或者直接把文件拖进来。';
+  renderFull();
+  applyMode(); // nothing to lay out: back to the follow screen with its empty state, the chosen mode is kept
   renderControls();
 }
 
@@ -742,6 +1001,8 @@ function bindUI() {
   toggle('metronome', 'metronome');
   toggle('countin', 'countIn');
   toggle('lyrics', 'lyrics');
+  toggle('full-lyrics', 'lyrics');
+  toggle('full-shapes', 'shapes');
   $('loop').addEventListener('click', () => song && openLoopDialog());
 
   $('presets').addEventListener('click', (e) => {
@@ -779,10 +1040,18 @@ function bindUI() {
   });
 
   // Bluetooth page-turner pedals send arrow keys or PageUp/PageDown.
+  // Follow mode: step bars. Full score: turn a screen; up/down arrows, Home and End scroll as usual.
   document.addEventListener('keydown', (e) => {
     if (!song || document.querySelector('dialog[open]')) return;
-    if (e.target.matches('input, select, textarea')) return;
+    if (e.target.matches?.('input, select, textarea')) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isFull()) {
+      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) turnPage(e.key === ' ' && e.shiftKey ? -1 : 1);
+      else if (['ArrowLeft', 'PageUp'].includes(e.key)) turnPage(-1);
+      else return;
+      e.preventDefault();
+      return;
+    }
     switch (e.key) {
       case 'ArrowRight': case 'ArrowDown': case 'PageDown': seek(view.bar + 1); break;
       case 'ArrowLeft': case 'ArrowUp': case 'PageUp': seek(view.bar - 1); break;
@@ -798,6 +1067,7 @@ const hashId = () => decodeURIComponent(location.hash.slice(1));
 
 async function init() {
   bindUI();
+  bindFullUI();
   bindLibraryUI();
   await loadLibrary();
   renderLibrary();

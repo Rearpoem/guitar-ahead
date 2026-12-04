@@ -166,7 +166,7 @@ Two ways, for either layout:
    - Lyrics wait for the next tab block in the same section; a `#`, `##` or `###` heading drops lyrics that have no block yet.
 2. **An `LY` row** in a grid-layout block, one cell per bar. It wins over an italic line for the same bar.
 
-Lyrics appear under each bar in the chord preview and under the tab in the current and next bar. The **歌词** button switches them off; it only shows up for songs that have lyrics.
+Lyrics appear under each bar in the chord preview, under the tab in the current and next bar, and under each bar of the full score (where a carried-on line is drawn as a short extender line). The **歌词** button switches them off; it only shows up for songs that have lyrics.
 
 ## Ignored
 

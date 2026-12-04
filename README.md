@@ -1,15 +1,16 @@
 # Guitar Ahead · 看谱台
 
-A guitar tab reader made for playing along. Instead of one long page of tab, it shows the bar you are playing and the next one in large print, with the chords of the next four bars previewed above, so you can see changes coming.
+A guitar tab reader made for playing along. Instead of one long page of tab, it shows the bar you are playing and the next one in large print, with the chords of the next four bars previewed above, so you can see changes coming. For practising on your own, a **全谱** (full score) view lays out the whole song to scroll through.
 
 ## Features
 
 - **Chord preview**: the current bar plus the next 4 bars, with where in the bar each chord starts.
 - **Current + next bar**: tab with beat grid, right-hand marks, and a small fretboard diagram per chord segment, drawn from the frets actually played (not from a chord dictionary).
 - **Play along**: synthesized plucked-string playback of the tab, metronome, count-in, tempo presets, and looping a bar range. Notes light up as they sound.
-- **Lyrics**: lyrics written in the tab file show under each bar, in the preview and under the tab; one button hides them.
+- **Full score** (**全谱**, top right): the whole song as rows of bars, section by section, with chords, a fingering diagram per chord (the **指型图** button hides them), strum marks and lyrics. Scroll, drag with the mouse, or turn a screen with `←` `→` / pedals; rows are never cut at the top. Section buttons in the sticky bar jump around; clicking a bar number goes back to follow mode at that bar. The bar where follow mode stopped is marked.
+- **Lyrics**: lyrics written in the tab file show under each bar, in the preview, under the tab and in the full score; one button hides them.
 - **Song library**: built-in songs from `songs/`, plus songs imported in the browser. Search, switch, delete imports. The last song, per-song practice tempo and settings are remembered.
-- **Hands-free**: `←` `→` / `PageUp` `PageDown` step bars (works with Bluetooth page-turner pedals), `Space` plays or pauses.
+- **Hands-free**: `←` `→` / `PageUp` `PageDown` step bars (works with Bluetooth page-turner pedals), `Space` plays or pauses. In the full score the same keys turn a screen.
 - **No build step, no dependencies**: plain HTML, CSS and JavaScript.
 
 ## Run locally
@@ -71,9 +72,9 @@ css/style.css     dark theme, layout
 js/parse.js       tab markdown → sections, bars, chords (incl. inference), note events
 js/synth.js       plucked-string tones (Karplus–Strong), cached per pitch
 js/library.js     song list: songs/songs.json + imported songs, library drawer
-js/app.js         screen rendering, playback clock, controls
+js/app.js         screen rendering (follow mode and full score), playback clock, controls
 songs/            built-in songs and songs.json
 docs/tab-format.md  the tab file format
 ```
 
-Browser storage keys: `tabstand.v2` (sound / metronome / count-in), `tabstand.lastSong`, `tabstand.tempo.v1` (practice tempo per song), `tabstand.imports.v1` (imported songs).
+Browser storage keys: `tabstand.v2` (sound / metronome / count-in / lyrics / diagrams / follow or full-score view), `tabstand.lastSong`, `tabstand.tempo.v1` (practice tempo per song), `tabstand.imports.v1` (imported songs).
